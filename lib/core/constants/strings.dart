@@ -6,27 +6,21 @@ class AppStrings {
   static const String cancel = 'İptal';
   static const String back = 'Geri';
   static const String next = 'İleri';
-  static const String done = 'Tamam';
+  static const String done = 'Hazırım';
   static const String skip = 'Atla';
 
-  // Onboarding
-  static const String onboardingTitle1 = 'Şeffaf Plak Takibine Hoş Geldiniz';
-  static const String onboardingDesc1 = 'Tedavinizi düzenli takip edin, hedeflerinize ulaşın.';
+  // Onboarding - 4 Adım Akışı
+  static const String onboardingWelcomeTitle = 'Daha düzenli bir\ntedavi için';
+  static const String onboardingWelcomeDesc = 'Günlük takma sürenizi takip edin, plak değişimlerini kaçırmayın.';
   
-  static const String onboardingTitle2 = 'Hedefinizi Belirleyin';
-  static const String onboardingDesc2 = 'Günlük ne kadar plak takacağınızı belirleyin.';
+  static const String onboardingTargetTitle = 'Günlük hedefiniz nedir?';
+  static const String onboardingTargetDesc = 'Ortodontistinizin önerdiği günlük takma süresi genellikle 20-22 saat arasındadır.';
   
-  static const String onboardingTitle3 = 'Plak Sürenizi Ayarlayın';
-  static const String onboardingDesc3 = 'Her plak kaç gün kullanılacak?';
+  static const String onboardingPlanTitle = 'Plak planınız';
+  static const String onboardingPlanDesc = 'Her plak kaç gün kullanılacak? Şu an hangi plaktasınız?';
   
-  static const String onboardingTitle4 = 'Plak Numaranız';
-  static const String onboardingDesc4 = 'Şu an kaçıncı plaktasınız?';
-  
-  static const String onboardingTitle5 = 'Tedavi Başlangıcı';
-  static const String onboardingDesc5 = 'Tedaviye ne zaman başladınız?';
-  
-  static const String onboardingTitle6 = 'Hatırlatmalar';
-  static const String onboardingDesc6 = 'Size ne zaman hatırlatma gönderelim?';
+  static const String onboardingDateTitle = 'Tedaviye ne zaman\nbaşladınız?';
+  static const String onboardingDateDesc = 'Bu bilgi plak değişim günlerinizi hesaplamamıza yardımcı olur.';
 
   // Form Etiketleri
   static const String dailyTargetLabel = 'Günlük Hedef';
@@ -36,37 +30,43 @@ class AppStrings {
   static const String morningReminderLabel = 'Sabah Hatırlatması';
   static const String eveningReminderLabel = 'Akşam Hatırlatması';
 
-  // Dashboard
+  // Dashboard - Hero Aksiyon
   static const String dashboardTitle = 'Bugün';
-  static const String todayWearTime = "Bugünkü Takma Süresi";
-  static const String remainingTime = 'Kalan Süre';
-  static const String dailyGoal = 'Günlük Hedef';
-  static const String complianceRate = 'Uyum Oranı';
-  static const String alignerInfo = 'Plak Bilgisi';
-  static const String currentAligner = 'Mevcut Plak';
-  static const String daysUntilChange = 'Değişime Kalan';
-  static const String day = 'gün';
-  static const String hour = 'saat';
-  static const String minute = 'dk';
+  static const String startTimer = 'Başlat';
+  static const String stopTimer = 'Durdur';
   static const String startWearing = 'Plak Takıldı';
   static const String stopWearing = 'Plak Çıkarıldı';
-  static const String alignerIn = 'Plak Takılı';
-  static const String alignerOut = 'Plak Çıkarılmış';
-  static const String goalAchieved = 'Hedef Tamamlandı! 🎉';
-  static const String keepGoing = 'Devam Edin 💪';
-
-  // Timer
-  static const String sessionActive = 'Aktif Oturum';
-  static const String tapToStop = 'Durdurmak için dokunun';
-  static const String tapToStart = 'Başlatmak için dokunun';
+  static const String alignerIn = 'Plak takılı';
+  static const String alignerOut = 'Plak çıkarıldı';
+  static const String todaysTotal = "Bugün takılan";
+  static const String todayWearTime = 'Bugünkü takma süresi';
+  static const String remainingToGoal = 'Hedefe kalan';
+  static const String remainingTime = 'Kalan süre';
+  static const String dailyGoal = 'Günlük hedef';
+  static const String complianceRate = 'Uyum oranı';
+  static const String goalAchieved = 'Günlük hedef tamamlandı';
+  static const String keepGoing = 'Böyle devam edin';
+  
+  // Timer - Microcopy
+  static const String sessionActive = 'Takma devam ediyor';
+  static const String tapToStop = 'Durdurmak için dokun';
+  static const String tapToStart = 'Başlatmak için dokun';
+  static const String timerHintStart = 'Plaklarınızı takın ve başlatın';
+  static const String timerHintActive = 'Plaklarınızı çıkardığınızda durdurun';
 
   // Plak Değişim
-  static const String changeAligner = 'Plak Değiştir';
-  static const String changeAlignerTitle = 'Yeni Plağa Geçiş';
+  static const String alignerInfo = 'Plak bilgisi';
+  static const String currentAligner = 'Mevcut plak';
+  static const String daysUntilChange = 'Değişime kalan';
+  static const String day = 'gün';
+  static const String hour = 'sa';
+  static const String minute = 'dk';
+  static const String changeAligner = 'Plak değiştir';
+  static const String changeAlignerTitle = 'Yeni plağa geçiş';
   static const String changeAlignerConfirm = 'Yeni plağa geçtiniz mi?';
-  static const String changeAlignerSuccess = 'Plak numaranız güncellendi!';
-  static const String alignerChangeReminder = 'Plak Değişim Zamanı';
-  static const String alignerChangeBody = 'Yeni plağa geçme zamanı geldi!';
+  static const String changeAlignerSuccess = 'Plak numaranız güncellendi';
+  static const String alignerChangeReminder = 'Plak değişim zamanı';
+  static const String alignerChangeToday = 'Bugün değişim günü';
 
   // History
   static const String historyTitle = 'Geçmiş';
@@ -91,10 +91,14 @@ class AppStrings {
 
   // Bildirimler
   static const String notificationTitle = 'Aligner Timer';
-  static const String reminderWear = 'Plaklarınızı takmayı unutmayın!';
+  static const String notificationPermissionTitle = 'Hatırlatmaları Etkinleştirin';
+  static const String notificationPermissionDesc = 'Hedefinize ulaşmanıza yardımcı olmak için nazik hatırlatmalar gönderelim mi?';
+  static const String reminderWear = 'Plaklarınızı takmayı unutmayın';
   static const String reminderCheck = 'Bugünkü hedefinizi tamamladınız mı?';
   static const String notificationChannelName = 'Hatırlatmalar';
   static const String notificationChannelDesc = 'Plak takma hatırlatmaları';
+  static const String enableNotifications = 'Hatırlatmaları Etkinleştir';
+  static const String maybeLater = 'Belki Sonra';
 
   // Ayarlar
   static const String settingsTitle = 'Ayarlar';
@@ -108,25 +112,31 @@ class AppStrings {
   static const String goPremium = 'Premium\'a Geç';
   static const String editTarget = 'Hedefi Düzenle';
   static const String editDaysPerAligner = 'Plak Süresini Düzenle';
+  
+  // Yasal Uyarı
+  static const String medicalDisclaimer = 'Bu uygulama tıbbi tavsiye vermez; kişisel takip amaçlıdır.';
 
-  // Premium
+  // Premium - Sadece Çalışan Özellikler
   static const String premiumTitle = 'Premium';
-  static const String premiumSubtitle = 'Tüm özelliklere erişin';
-  static const String premiumFeature1 = 'Sınırsız geçmiş görünümü';
-  static const String premiumFeature2 = 'Gelişmiş raporlar ve analizler';
-  static const String premiumFeature3 = 'Widget desteği (yakında)';
-  static const String premiumFeature4 = 'Bulut yedekleme (yakında)';
-  static const String premiumFeature5 = 'Randevu takibi (yakında)';
-  static const String premiumCta = 'Premium\'u Aç';
+  static const String premiumSubtitle = 'Tüm özellikleri açın';
+  static const String premiumFeature1 = '30 günlük detaylı raporlar';
+  static const String premiumFeature2 = 'Gelişmiş uyum grafikleri';
+  static const String premiumFeature3 = 'Özelleştirilebilir hatırlatmalar';
+  static const String premiumFeature4 = 'Sınırsız geçmiş kaydı';
+  static const String premiumFeature5 = 'Raporları dışa aktarın';
+  static const String premiumFeature6 = 'Birden fazla tedavi planı';
+  static const String premiumCta = 'Premium\'a Geçin';
   static const String premiumMonthly = 'Aylık';
   static const String premiumYearly = 'Yıllık';
   static const String premiumMonthlyPrice = '₺29.99/ay';
   static const String premiumYearlyPrice = '₺199.99/yıl';
-  static const String premiumBestValue = 'En İyi Değer';
-  static const String premiumSave = '%45 tasarruf';
-  static const String premiumFree = 'Şu an Ücretsiz sürümü kullanıyorsunuz';
-  static const String premiumActive = 'Premium aktif!';
-  static const String premiumDemo = 'Demo: Premium\'u Aç/Kapat';
+  static const String premiumBestValue = 'En popüler';
+  static const String premiumSave = 'Yılda ₺160 tasarruf';
+  static const String premiumFree = 'Ücretsiz sürüm kullanılıyor';
+  static const String premiumActive = 'Premium aktif';
+  static const String premiumCancelAnytime = 'İstediğiniz zaman iptal edebilirsiniz';
+  static const String premiumRestore = 'Satın almayı geri yükle';
+  static const String premiumManage = 'Aboneliği yönet';
 
   // Boş Durumlar
   static const String emptyHistory = 'Henüz geçmiş yok';

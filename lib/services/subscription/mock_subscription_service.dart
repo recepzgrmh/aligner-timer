@@ -42,5 +42,14 @@ class MockSubscriptionService implements SubscriptionService {
   }
 
   @override
+  Future<bool> restorePurchases() async {
+    // Mock implementation - check if there's a valid subscription in storage
+    final status = await _localStorage.getSubscriptionStatus();
+    final isValid = status.isValid;
+    _premiumController.add(isValid);
+    return isValid;
+  }
+
+  @override
   Stream<bool> get premiumStatusStream => _premiumController.stream;
 }

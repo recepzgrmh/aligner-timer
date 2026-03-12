@@ -1,180 +1,249 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/constants/strings.dart';
 import '../../../core/extensions/duration_extensions.dart';
+import '../../../core/providers/subscription_provider.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../data/models/user_settings.dart';
 import '../../../data/repositories/local_storage_repository.dart';
+import '../../../services/notification_scheduler.dart';
 import '../../../services/notification_service.dart';
 
-import '../../../core/providers/subscription_provider.dart';
-
-
+/// Ayarlar ekranı
 final settingsProvider = FutureProvider<UserSettings>((ref) async {
   final localStorage = ref.watch(localStorageRepositoryProvider);
   return await localStorage.getSettings();
 });
+
+/// Settings notifier for updating settings
+final settingsNotifierProvider = StateNotifierProvider<SettingsNotifier, AsyncValue<UserSettings>>((ref) {
+  final localStorage = ref.watch(localStorageRepositoryProvider);
+  return SettingsNotifier(localStorage);
+});
+
+class SettingsNotifier extends StateNotifier<AsyncValue<UserSettings>> {
+  final LocalStorageRepository _localStorage;
+  final NotificationScheduler _notificationScheduler = NotificationScheduler(NotificationService());
+
+  SettingsNotifier(this._localStorage) : super(const AsyncValue.loading()) {
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await _localStorage.getSettings();
+      state = AsyncValue.data(settings);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> updateSettings(UserSettings newSettings) async {
+    try {
+      await _localStorage.saveSettings(newSettings);
+      
+      // Reschedule notifications if enabled
+      if (newSettings.notificationsEnabled) {
+        await _notificationScheduler.scheduleAllReminders(newSettings);
+      } else {
+        await _notificationScheduler.cancelAllReminders();
+      }
+      
+      state = AsyncValue.data(newSettings);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> resetOnboarding() async {
+    try {
+      final current = await _localStorage.getSettings();
+      final updated = current.copyWith(onboardingCompleted: false);
+      await _localStorage.saveSettings(updated);
+      state = AsyncValue.data(updated);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> resetAllData() async {
+    try {
+      await _localStorage.resetAllData();
+      final defaultSettings = UserSettings.defaultSettings();
+      state = AsyncValue.data(defaultSettings);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+}
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settingsAsync = ref.watch(settingsProvider);
+    final settingsAsync = ref.watch(settingsNotifierProvider);
 
     return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
       appBar: AppBar(
         title: const Text(AppStrings.settingsTitle),
       ),
       body: settingsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => const Center(child: Text(AppStrings.errorLoadData)),
-        data: (settings) => ListView(
-          padding: const EdgeInsets.all(16),
+        loading: () => const _LoadingView(),
+        error: (err, stack) => const _ErrorView(),
+        data: (settings) => _SettingsContent(settings: settings),
+      ),
+    );
+  }
+}
+
+/// Yükleme durumu
+class _LoadingView extends StatelessWidget {
+  const _LoadingView();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(),
+          SizedBox(height: 16),
+          Text('Ayarlar yükleniyor...'),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hata durumu
+class _ErrorView extends StatelessWidget {
+  const _ErrorView();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 48,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(height: 16),
+          const Text(AppStrings.errorLoadData),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ayarlar içerik görünümü
+class _SettingsContent extends StatelessWidget {
+  final UserSettings settings;
+
+  const _SettingsContent({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           children: [
-            // Premium Kartı
-            _buildPremiumCard(context, ref),
-            const SizedBox(height: 24),
-            
-            // Genel Ayarlar
-            Text(
-              AppStrings.generalSettings,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.timer_outlined),
-                    title: const Text(AppStrings.dailyTargetLabel),
-                    subtitle: Text(
-                      Duration(minutes: settings.dailyTargetMinutes).formattedLong,
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _showEditDailyTarget(context, ref, settings),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.calendar_view_week_outlined),
-                    title: const Text(AppStrings.daysPerAlignerLabel),
-                    subtitle: Text('${settings.daysPerAligner} gün'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _showEditDaysPerAligner(context, ref, settings),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.looks_one_outlined),
-                    title: const Text(AppStrings.currentAlignerLabel),
-                    subtitle: Text('Plak #${settings.currentAlignerNumber}'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _showEditCurrentAligner(context, ref, settings),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            
-            // Bildirim Ayarları
-            Text(
-              AppStrings.notificationSettings,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    secondary: const Icon(Icons.notifications_outlined),
-                    title: const Text('Bildirimleri Etkinleştir'),
-                    value: settings.notificationsEnabled,
-                    onChanged: (value) => _toggleNotifications(context, ref, settings, value),
-                  ),
-                  if (settings.notificationsEnabled) ...[
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.wb_sunny_outlined),
-                      title: const Text(AppStrings.morningReminderLabel),
-                      subtitle: Text(
-                        '${settings.morningReminderHour.toString().padLeft(2, '0')}:${settings.morningReminderMinute.toString().padLeft(2, '0')}',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showEditReminderTime(
-                        context,
-                        ref,
-                        settings,
-                        isMorning: true,
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.nights_stay_outlined),
-                      title: const Text(AppStrings.eveningReminderLabel),
-                      subtitle: Text(
-                        '${settings.eveningReminderHour.toString().padLeft(2, '0')}:${settings.eveningReminderMinute.toString().padLeft(2, '0')}',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showEditReminderTime(
-                        context,
-                        ref,
-                        settings,
-                        isMorning: false,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            
-            // Veri Ayarları
-            Text(
-              AppStrings.dataSettings,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: ListTile(
-                leading: Icon(
-                  Icons.delete_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                title: Text(
-                  AppStrings.resetData,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-                onTap: () => _showResetDataDialog(context, ref),
-              ),
-            ),
-            const SizedBox(height: 32),
-            
-            // Versiyon
             Center(
-              child: Text(
-                'Aligner Timer v1.0.0',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Premium Kartı
+                    const _PremiumCardSection(),
+                    const SizedBox(height: 24),
+
+                    // Genel Ayarlar
+                    _SettingsSectionTitle(
+                      title: AppStrings.generalSettings,
+                      delay: const Duration(milliseconds: 100),
+                    ),
+                    const SizedBox(height: 8),
+                    _GeneralSettingsCard(settings: settings),
+                    const SizedBox(height: 24),
+
+                    // Bildirim Ayarları
+                    _SettingsSectionTitle(
+                      title: AppStrings.notificationSettings,
+                      delay: const Duration(milliseconds: 300),
+                    ),
+                    const SizedBox(height: 8),
+                    _NotificationSettingsCard(settings: settings),
+                    const SizedBox(height: 24),
+
+                    // Veri Ayarları
+                    _SettingsSectionTitle(
+                      title: AppStrings.dataSettings,
+                      delay: const Duration(milliseconds: 500),
+                    ),
+                    const SizedBox(height: 8),
+                    _DataSettingsCard(settings: settings),
+                    const SizedBox(height: 32),
+
+                    // Yasal Uyarı
+                    const _DisclaimerSection(),
+                    const SizedBox(height: 16),
+
+                    // Versiyon
+                    const _VersionSection(),
+                  ],
                 ),
               ),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
+}
 
-  Widget _buildPremiumCard(BuildContext context, WidgetRef ref) {
+/// Ayarlar bölümü başlığı
+class _SettingsSectionTitle extends StatelessWidget {
+  final String title;
+  final Duration delay;
+
+  const _SettingsSectionTitle({required this.title, required this.delay});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: colorScheme.primary,
+        letterSpacing: 0.5,
+      ),
+    )
+        .animate()
+        .fadeIn(delay: delay);
+  }
+}
+
+/// Premium kart bölümü
+class _PremiumCardSection extends ConsumerWidget {
+  const _PremiumCardSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final isPremiumAsync = ref.watch(isPremiumProvider);
-    
+
     return isPremiumAsync.when(
       loading: () => const Card(
         child: Padding(
@@ -182,184 +251,192 @@ class SettingsScreen extends ConsumerWidget {
           child: Center(child: CircularProgressIndicator()),
         ),
       ),
-      error: (err, _) => const SizedBox.shrink(),
-      data: (isPremium) {
-        if (isPremium) {
-          return Card(
-            color: Theme.of(context).colorScheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.workspace_premium,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.premiumActive,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Tüm premium özellikler aktif',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-        
-        return Card(
-          child: InkWell(
-            onTap: () => context.push('/premium'),
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.workspace_premium_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 32,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.goPremium,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Daha fazla özellik için Premium\'a geçin',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      error: (err, stack) => const SizedBox.shrink(),
+      data: (isPremium) => isPremium
+          ? const _PremiumActiveCard()
+          : const _PremiumUpsellCard(),
     );
   }
+}
 
-  Future<void> _saveSettings(WidgetRef ref, UserSettings settings) async {
-    final localStorage = ref.read(localStorageRepositoryProvider);
-    await localStorage.saveSettings(settings);
-    ref.invalidate(settingsProvider);
+/// Premium aktif kartı
+class _PremiumActiveCard extends StatelessWidget {
+  const _PremiumActiveCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Semantics(
+      label: 'Premium aktif',
+      child: Card(
+        color: colorScheme.primaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(
+                PhosphorIcons.crown(PhosphorIconsStyle.fill),
+                color: colorScheme.primary,
+                size: 32,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.premiumActive,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tüm premium özellikler aktif',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: colorScheme.onPrimaryContainer
+                            .withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    )
+        .animate()
+        .fadeIn(duration: const Duration(milliseconds: 400))
+        .slideY(begin: 0.1, end: 0);
+  }
+}
+
+/// Premium upsell kartı
+class _PremiumUpsellCard extends StatelessWidget {
+  const _PremiumUpsellCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Semantics(
+      button: true,
+      label: 'Premium özellikleri keşfet',
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push('/premium'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(
+                  PhosphorIcons.crown(PhosphorIconsStyle.bold),
+                  color: colorScheme.primary,
+                  size: 32,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.goPremium,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Daha fazla özellik için Premium\'a geçin',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
+        ),
+      ),
+    )
+        .animate()
+        .fadeIn(duration: const Duration(milliseconds: 400))
+        .slideY(begin: 0.1, end: 0);
+  }
+}
+
+/// Genel ayarlar kartı
+class _GeneralSettingsCard extends ConsumerWidget {
+  final UserSettings settings;
+
+  const _GeneralSettingsCard({required this.settings});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      child: Column(
+        children: [
+          _SettingsListTile(
+            icon: Icons.timer_outlined,
+            title: AppStrings.dailyTargetLabel,
+            subtitle: Duration(minutes: settings.dailyTargetMinutes).formattedLong,
+            onTap: () => _showEditDailyTarget(context, ref, settings),
+          ),
+          const Divider(height: 1, indent: 56),
+          _SettingsListTile(
+            icon: Icons.calendar_view_week_outlined,
+            title: AppStrings.daysPerAlignerLabel,
+            subtitle: '${settings.daysPerAligner} gün',
+            onTap: () => _showEditDaysPerAligner(context, ref, settings),
+          ),
+          const Divider(height: 1, indent: 56),
+          _SettingsListTile(
+            icon: Icons.looks_one_outlined,
+            title: AppStrings.currentAlignerLabel,
+            subtitle: 'Plak #${settings.currentAlignerNumber}',
+            onTap: () => _showEditCurrentAligner(context, ref, settings),
+          ),
+        ],
+      ),
+    )
+        .animate()
+        .fadeIn(delay: const Duration(milliseconds: 200))
+        .slideX(begin: 0.05, end: 0);
   }
 
   void _showEditDailyTarget(BuildContext context, WidgetRef ref, UserSettings settings) {
-    final options = [720, 960, 1200, 1320, 1440]; // 12, 16, 20, 22, 24 saat
-    
     showModalBottomSheet(
       context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                AppStrings.editTarget,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            ...options.map((minutes) {
-              final hours = minutes ~/ 60;
-              return ListTile(
-                title: Text('$hours saat'),
-                trailing: settings.dailyTargetMinutes == minutes
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () {
-                  final newSettings = UserSettings(
-                    dailyTargetMinutes: minutes,
-                    daysPerAligner: settings.daysPerAligner,
-                    currentAlignerNumber: settings.currentAlignerNumber,
-                    treatmentStartDate: settings.treatmentStartDate,
-                    morningReminderHour: settings.morningReminderHour,
-                    morningReminderMinute: settings.morningReminderMinute,
-                    eveningReminderHour: settings.eveningReminderHour,
-                    eveningReminderMinute: settings.eveningReminderMinute,
-                    notificationsEnabled: settings.notificationsEnabled,
-                    onboardingCompleted: settings.onboardingCompleted,
-                  );
-                  _saveSettings(ref, newSettings);
-                  Navigator.pop(context);
-                },
-              );
-            }),
-          ],
-        ),
+      builder: (context) => _DailyTargetBottomSheet(
+        settings: settings,
+        onSave: (minutes) {
+          final updated = settings.copyWith(dailyTargetMinutes: minutes);
+          ref.read(settingsNotifierProvider.notifier).updateSettings(updated);
+        },
       ),
     );
   }
 
   void _showEditDaysPerAligner(BuildContext context, WidgetRef ref, UserSettings settings) {
-    final options = [7, 10, 14];
-    
     showModalBottomSheet(
       context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                AppStrings.editDaysPerAligner,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            ...options.map((days) {
-              return ListTile(
-                title: Text('$days gün'),
-                trailing: settings.daysPerAligner == days
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () {
-                  final newSettings = UserSettings(
-                    dailyTargetMinutes: settings.dailyTargetMinutes,
-                    daysPerAligner: days,
-                    currentAlignerNumber: settings.currentAlignerNumber,
-                    treatmentStartDate: settings.treatmentStartDate,
-                    morningReminderHour: settings.morningReminderHour,
-                    morningReminderMinute: settings.morningReminderMinute,
-                    eveningReminderHour: settings.eveningReminderHour,
-                    eveningReminderMinute: settings.eveningReminderMinute,
-                    notificationsEnabled: settings.notificationsEnabled,
-                    onboardingCompleted: settings.onboardingCompleted,
-                  );
-                  _saveSettings(ref, newSettings);
-                  Navigator.pop(context);
-                },
-              );
-            }),
-          ],
-        ),
+      builder: (context) => _DaysPerAlignerBottomSheet(
+        settings: settings,
+        onSave: (days) {
+          final updated = settings.copyWith(daysPerAligner: days);
+          ref.read(settingsNotifierProvider.notifier).updateSettings(updated);
+        },
       ),
     );
   }
@@ -367,161 +444,155 @@ class SettingsScreen extends ConsumerWidget {
   void _showEditCurrentAligner(BuildContext context, WidgetRef ref, UserSettings settings) {
     showDialog(
       context: context,
-      builder: (context) {
-        int currentValue = settings.currentAlignerNumber;
-        return AlertDialog(
-          title: const Text(AppStrings.currentAlignerLabel),
-          content: StatefulBuilder(
-            builder: (context, setState) => Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton(
-                  onPressed: currentValue > 1
-                      ? () => setState(() => currentValue--)
-                      : null,
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                const SizedBox(width: 24),
-                Text(
-                  '$currentValue',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(width: 24),
-                IconButton(
-                  onPressed: () => setState(() => currentValue++),
-                  icon: const Icon(Icons.add_circle_outline),
-                ),
-              ],
-            ),
+      builder: (context) => _CurrentAlignerDialog(
+        settings: settings,
+        onSave: (number) {
+          final updated = settings.copyWith(currentAlignerNumber: number);
+          ref.read(settingsNotifierProvider.notifier).updateSettings(updated);
+        },
+      ),
+    );
+  }
+}
+
+/// Bildirim ayarları kartı
+class _NotificationSettingsCard extends ConsumerStatefulWidget {
+  final UserSettings settings;
+
+  const _NotificationSettingsCard({required this.settings});
+
+  @override
+  ConsumerState<_NotificationSettingsCard> createState() => _NotificationSettingsCardState();
+}
+
+class _NotificationSettingsCardState extends ConsumerState<_NotificationSettingsCard> {
+  @override
+  Widget build(BuildContext context) {
+    final settings = widget.settings;
+
+    return Card(
+      child: Column(
+        children: [
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_outlined),
+            title: const Text('Bildirimleri Etkinleştir'),
+            subtitle: const Text('Günlük hatırlatmalar alın'),
+            value: settings.notificationsEnabled,
+            onChanged: (value) => _toggleNotifications(value),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(AppStrings.cancel),
+          if (settings.notificationsEnabled) ...[
+            const Divider(height: 1),
+            _SettingsListTile(
+              icon: Icons.wb_sunny_outlined,
+              title: AppStrings.morningReminderLabel,
+              subtitle: settings.morningReminderTimeFormatted,
+              onTap: () => _showEditReminderTime(context, isMorning: true),
             ),
-            ElevatedButton(
-              onPressed: () {
-                final newSettings = UserSettings(
-                  dailyTargetMinutes: settings.dailyTargetMinutes,
-                  daysPerAligner: settings.daysPerAligner,
-                  currentAlignerNumber: currentValue,
-                  treatmentStartDate: settings.treatmentStartDate,
-                  morningReminderHour: settings.morningReminderHour,
-                  morningReminderMinute: settings.morningReminderMinute,
-                  eveningReminderHour: settings.eveningReminderHour,
-                  eveningReminderMinute: settings.eveningReminderMinute,
-                  notificationsEnabled: settings.notificationsEnabled,
-                  onboardingCompleted: settings.onboardingCompleted,
-                );
-                _saveSettings(ref, newSettings);
-                Navigator.pop(context);
-              },
-              child: const Text(AppStrings.save),
+            const Divider(height: 1, indent: 56),
+            _SettingsListTile(
+              icon: Icons.nights_stay_outlined,
+              title: AppStrings.eveningReminderLabel,
+              subtitle: settings.eveningReminderTimeFormatted,
+              onTap: () => _showEditReminderTime(context, isMorning: false),
             ),
           ],
-        );
-      },
-    );
+        ],
+      ),
+    )
+        .animate()
+        .fadeIn(delay: const Duration(milliseconds: 400))
+        .slideX(begin: 0.05, end: 0);
   }
 
-  Future<void> _toggleNotifications(
-    BuildContext context,
-    WidgetRef ref,
-    UserSettings settings,
-    bool enabled,
-  ) async {
-    if (enabled) {
-      final notificationService = NotificationService();
-      final granted = await notificationService.requestPermissions();
-      if (!granted) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Bildirim izni verilmedi')),
-          );
-        }
-        return;
-      }
-    }
-    
-    final newSettings = UserSettings(
-      dailyTargetMinutes: settings.dailyTargetMinutes,
-      daysPerAligner: settings.daysPerAligner,
-      currentAlignerNumber: settings.currentAlignerNumber,
-      treatmentStartDate: settings.treatmentStartDate,
-      morningReminderHour: settings.morningReminderHour,
-      morningReminderMinute: settings.morningReminderMinute,
-      eveningReminderHour: settings.eveningReminderHour,
-      eveningReminderMinute: settings.eveningReminderMinute,
-      notificationsEnabled: enabled,
-      onboardingCompleted: settings.onboardingCompleted,
-    );
-    
-    await _saveSettings(ref, newSettings);
-    
-    // Bildirimleri güncelle
-    final notificationService = NotificationService();
-    if (enabled) {
-      await notificationService.scheduleDailyReminder(
-        id: 1,
-        title: 'Aligner Timer',
-        body: 'Plaklarınızı takmayı unutmayın!',
-        hour: settings.morningReminderHour,
-        minute: settings.morningReminderMinute,
-      );
-      await notificationService.scheduleDailyReminder(
-        id: 2,
-        title: 'Aligner Timer',
-        body: 'Bugünkü hedefinizi tamamladınız mı?',
-        hour: settings.eveningReminderHour,
-        minute: settings.eveningReminderMinute,
-      );
-    } else {
-      await notificationService.cancelAll();
-    }
+  Future<void> _toggleNotifications(bool enabled) async {
+    final updated = widget.settings.copyWith(notificationsEnabled: enabled);
+    await ref.read(settingsNotifierProvider.notifier).updateSettings(updated);
   }
 
-  void _showEditReminderTime(
-    BuildContext context,
-    WidgetRef ref,
-    UserSettings settings, {
-    required bool isMorning,
-  }) async {
-    final hour = isMorning ? settings.morningReminderHour : settings.eveningReminderHour;
-    final minute = isMorning ? settings.morningReminderMinute : settings.eveningReminderMinute;
-    
-    final time = await showTimePicker(
+  void _showEditReminderTime(BuildContext context, {required bool isMorning}) {
+    final currentHour = isMorning 
+        ? widget.settings.morningReminderHour 
+        : widget.settings.eveningReminderHour;
+    final currentMinute = isMorning 
+        ? widget.settings.morningReminderMinute 
+        : widget.settings.eveningReminderMinute;
+
+    showTimePicker(
       context: context,
-      initialTime: TimeOfDay(hour: hour, minute: minute),
-    );
-    
-    if (time != null) {
-      final newSettings = UserSettings(
-        dailyTargetMinutes: settings.dailyTargetMinutes,
-        daysPerAligner: settings.daysPerAligner,
-        currentAlignerNumber: settings.currentAlignerNumber,
-        treatmentStartDate: settings.treatmentStartDate,
-        morningReminderHour: isMorning ? time.hour : settings.morningReminderHour,
-        morningReminderMinute: isMorning ? time.minute : settings.morningReminderMinute,
-        eveningReminderHour: !isMorning ? time.hour : settings.eveningReminderHour,
-        eveningReminderMinute: !isMorning ? time.minute : settings.eveningReminderMinute,
-        notificationsEnabled: settings.notificationsEnabled,
-        onboardingCompleted: settings.onboardingCompleted,
-      );
-      
-      await _saveSettings(ref, newSettings);
-      
-      // Bildirimleri güncelle
-      if (settings.notificationsEnabled) {
-        final notificationService = NotificationService();
-        await notificationService.scheduleDailyReminder(
-          id: isMorning ? 1 : 2,
-          title: 'Aligner Timer',
-          body: isMorning ? 'Plaklarınızı takmayı unutmayın!' : 'Bugünkü hedefinizi tamamladınız mı?',
-          hour: time.hour,
-          minute: time.minute,
+      initialTime: TimeOfDay(hour: currentHour, minute: currentMinute),
+    ).then((time) {
+      if (time != null) {
+        final updated = widget.settings.copyWith(
+          morningReminderHour: isMorning ? time.hour : widget.settings.morningReminderHour,
+          morningReminderMinute: isMorning ? time.minute : widget.settings.morningReminderMinute,
+          eveningReminderHour: !isMorning ? time.hour : widget.settings.eveningReminderHour,
+          eveningReminderMinute: !isMorning ? time.minute : widget.settings.eveningReminderMinute,
         );
+        ref.read(settingsNotifierProvider.notifier).updateSettings(updated);
       }
-    }
+    });
+  }
+}
+
+/// Veri ayarları kartı
+class _DataSettingsCard extends ConsumerWidget {
+  final UserSettings settings;
+
+  const _DataSettingsCard({required this.settings});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      child: Column(
+        children: [
+          _SettingsListTile(
+            icon: Icons.replay_outlined,
+            iconColor: Theme.of(context).colorScheme.primary,
+            title: 'Onboarding\'i Yeniden Göster',
+            subtitle: 'Başlangıç ayarlarını yeniden yapın',
+            onTap: () => _resetOnboarding(context, ref),
+          ),
+          const Divider(height: 1, indent: 56),
+          _SettingsListTile(
+            icon: Icons.delete_outline,
+            iconColor: AppColors.error,
+            title: AppStrings.resetData,
+            titleColor: AppColors.error,
+            subtitle: 'Tüm verileri sil ve sıfırla',
+            onTap: () => _showResetDataDialog(context, ref),
+          ),
+        ],
+      ),
+    )
+        .animate()
+        .fadeIn(delay: const Duration(milliseconds: 600))
+        .slideX(begin: 0.05, end: 0);
+  }
+
+  void _resetOnboarding(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Onboarding\'i Sıfırla'),
+        content: const Text('Başlangıç ayarlarını yeniden yapılandırmak istediğinize emin misiniz?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('İptal'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await ref.read(settingsNotifierProvider.notifier).resetOnboarding();
+              if (context.mounted) {
+                Navigator.pop(context);
+                context.go('/onboarding');
+              }
+            },
+            child: const Text('Sıfırla'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showResetDataDialog(BuildContext context, WidgetRef ref) {
@@ -533,29 +604,342 @@ class SettingsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(AppStrings.cancel),
+            child: const Text('İptal'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () async {
-              final localStorage = ref.read(localStorageRepositoryProvider);
-              await localStorage.resetAllData();
+              await ref.read(settingsNotifierProvider.notifier).resetAllData();
               if (context.mounted) {
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text(AppStrings.resetDataSuccess)),
                 );
-                // Onboarding'a yönlendir
-                context.go('/onboarding');
               }
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
             ),
-            child: const Text(AppStrings.resetData),
+            child: const Text('Sıfırla'),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Ayarlar list tile
+class _SettingsListTile extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final Color? titleColor;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _SettingsListTile({
+    required this.icon,
+    this.iconColor,
+    required this.title,
+    this.titleColor,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Semantics(
+      button: true,
+      label: title,
+      child: ListTile(
+        leading: Icon(icon, color: iconColor ?? colorScheme.onSurfaceVariant),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: titleColor,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+/// Yasal uyarı bölümü
+class _DisclaimerSection extends StatelessWidget {
+  const _DisclaimerSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Text(
+          AppStrings.medicalDisclaimer,
+          style: TextStyle(
+            fontSize: 11,
+            color: colorScheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ),
+    );
+  }
+}
+
+/// Versiyon bölümü
+class _VersionSection extends StatelessWidget {
+  const _VersionSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Text(
+        'Aligner Timer v1.0.0',
+        style: TextStyle(
+          fontSize: 12,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+// Bottom Sheet ve Dialog widget'ları
+
+class _DailyTargetBottomSheet extends StatefulWidget {
+  final UserSettings settings;
+  final Function(int) onSave;
+
+  const _DailyTargetBottomSheet({required this.settings, required this.onSave});
+
+  @override
+  State<_DailyTargetBottomSheet> createState() => _DailyTargetBottomSheetState();
+}
+
+class _DailyTargetBottomSheetState extends State<_DailyTargetBottomSheet> {
+  late int _selectedMinutes;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedMinutes = widget.settings.dailyTargetMinutes;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final presetDurations = [720, 960, 1200, 1320, 1440]; // 12, 16, 20, 22, 24 hours
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Günlük Hedef',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Günde ${_selectedMinutes ~/ 60} saat ${_selectedMinutes % 60} dakika',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Slider(
+              value: _selectedMinutes.toDouble(),
+              min: 360,
+              max: 1440,
+              divisions: 24,
+              label: '${_selectedMinutes ~/ 60} saat',
+              onChanged: (value) {
+                setState(() {
+                  _selectedMinutes = (value / 30).round() * 30; // Round to 30 min
+                });
+              },
+            ),
+            Wrap(
+              spacing: 8,
+              children: presetDurations.map((minutes) {
+                return ChoiceChip(
+                  label: Text('${minutes ~/ 60} sa'),
+                  selected: _selectedMinutes == minutes,
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedMinutes = minutes;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  widget.onSave(_selectedMinutes);
+                  Navigator.pop(context);
+                },
+                child: const Text('Kaydet'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DaysPerAlignerBottomSheet extends StatefulWidget {
+  final UserSettings settings;
+  final Function(int) onSave;
+
+  const _DaysPerAlignerBottomSheet({required this.settings, required this.onSave});
+
+  @override
+  State<_DaysPerAlignerBottomSheet> createState() => _DaysPerAlignerBottomSheetState();
+}
+
+class _DaysPerAlignerBottomSheetState extends State<_DaysPerAlignerBottomSheet> {
+  late int _selectedDays;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDays = widget.settings.daysPerAligner;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final presetDays = [7, 10, 14, 21];
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Plak Değiştirme Süresi',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Her plak $_selectedDays gün kullanılacak',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              children: presetDays.map((days) {
+                return ChoiceChip(
+                  label: Text('$days gün'),
+                  selected: _selectedDays == days,
+                  onSelected: (_) {
+                    setState(() {
+                      _selectedDays = days;
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  widget.onSave(_selectedDays);
+                  Navigator.pop(context);
+                },
+                child: const Text('Kaydet'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrentAlignerDialog extends StatefulWidget {
+  final UserSettings settings;
+  final Function(int) onSave;
+
+  const _CurrentAlignerDialog({required this.settings, required this.onSave});
+
+  @override
+  State<_CurrentAlignerDialog> createState() => _CurrentAlignerDialogState();
+}
+
+class _CurrentAlignerDialogState extends State<_CurrentAlignerDialog> {
+  late int _selectedNumber;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedNumber = widget.settings.currentAlignerNumber;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Mevcut Plak'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Plak #$_selectedNumber'),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                onPressed: _selectedNumber > 1
+                    ? () => setState(() => _selectedNumber--)
+                    : null,
+                icon: const Icon(Icons.remove_circle_outline),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$_selectedNumber',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() => _selectedNumber++),
+                icon: const Icon(Icons.add_circle_outline),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('İptal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            widget.onSave(_selectedNumber);
+            Navigator.pop(context);
+          },
+          child: const Text('Kaydet'),
+        ),
+      ],
     );
   }
 }

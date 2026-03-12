@@ -90,6 +90,9 @@ class NotificationService {
     required int hour,
     required int minute,
   }) async {
+    // Önce bu ID ile var olan bildirimi iptal et
+    await cancelNotification(id);
+    
     final now = DateTime.now();
     var scheduledDate = DateTime(now.year, now.month, now.day, hour, minute);
     

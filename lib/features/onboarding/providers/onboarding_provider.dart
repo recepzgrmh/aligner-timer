@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/user_settings.dart';
 import '../../../data/repositories/local_storage_repository.dart';
+import '../../../services/notification_scheduler.dart';
 import '../../../services/notification_service.dart';
 
 final onboardingProvider = StateNotifierProvider<OnboardingNotifier, OnboardingState>((ref) {
@@ -35,7 +37,7 @@ class OnboardingState {
 
 class OnboardingNotifier extends StateNotifier<OnboardingState> {
   final LocalStorageRepository _localStorage;
-  final NotificationService _notificationService = NotificationService();
+  final NotificationScheduler _notificationScheduler = NotificationScheduler(NotificationService());
 
   OnboardingNotifier(this._localStorage)
       : super(OnboardingState(
@@ -43,7 +45,7 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
         ));
 
   void nextStep() {
-    if (state.currentStep < 5) {
+    if (state.currentStep < 3) {
       state = state.copyWith(currentStep: state.currentStep + 1);
     }
   }
@@ -55,141 +57,89 @@ class OnboardingNotifier extends StateNotifier<OnboardingState> {
   }
 
   void updateDailyTarget(int minutes) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: minutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(dailyTargetMinutes: minutes),
     );
-    state = state.copyWith(settings: newSettings);
   }
 
   void updateDaysPerAligner(int days) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: days,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(daysPerAligner: days),
     );
-    state = state.copyWith(settings: newSettings);
   }
 
   void updateCurrentAligner(int number) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: number,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(currentAlignerNumber: number),
     );
-    state = state.copyWith(settings: newSettings);
   }
 
   void updateTreatmentStartDate(DateTime date) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: date,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(treatmentStartDate: date),
     );
-    state = state.copyWith(settings: newSettings);
   }
 
   void updateMorningReminder(int hour, int minute) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: hour,
-      morningReminderMinute: minute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(
+        morningReminderHour: hour,
+        morningReminderMinute: minute,
+      ),
     );
-    state = state.copyWith(settings: newSettings);
   }
 
   void updateEveningReminder(int hour, int minute) {
-    final newSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: hour,
-      eveningReminderMinute: minute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: state.settings.onboardingCompleted,
+    state = state.copyWith(
+      settings: state.settings.copyWith(
+        eveningReminderHour: hour,
+        eveningReminderMinute: minute,
+      ),
     );
-    state = state.copyWith(settings: newSettings);
+  }
+
+  void updateNotificationsEnabled(bool enabled) {
+    state = state.copyWith(
+      settings: state.settings.copyWith(notificationsEnabled: enabled),
+    );
   }
 
   Future<void> completeOnboarding() async {
     state = state.copyWith(isLoading: true);
     
-    // Bildirim izinlerini iste
-    if (state.settings.notificationsEnabled) {
-      await _notificationService.requestPermissions();
+    try {
+      // Request notification permissions
+      if (state.settings.notificationsEnabled) {
+        final granted = await _notificationScheduler.requestPermissions();
+        
+        if (granted) {
+          // Schedule all reminders
+          await _notificationScheduler.scheduleAllReminders(state.settings);
+          
+          if (kDebugMode) {
+            print('Onboarding: Notifications scheduled successfully');
+          }
+        } else {
+          // User denied permissions, update settings
+          state = state.copyWith(
+            settings: state.settings.copyWith(notificationsEnabled: false),
+          );
+        }
+      }
       
-      // Günlük hatırlatmaları planla
-      await _notificationService.scheduleDailyReminder(
-        id: 1,
-        title: 'Aligner Timer',
-        body: 'Plaklarınızı takmayı unutmayın!',
-        hour: state.settings.morningReminderHour,
-        minute: state.settings.morningReminderMinute,
-      );
+      // Save settings with onboarding completed
+      final completedSettings = state.settings.copyWith(onboardingCompleted: true);
+      await _localStorage.saveSettings(completedSettings);
       
-      await _notificationService.scheduleDailyReminder(
-        id: 2,
-        title: 'Aligner Timer',
-        body: 'Bugünkü hedefinizi tamamladınız mı?',
-        hour: state.settings.eveningReminderHour,
-        minute: state.settings.eveningReminderMinute,
+      state = state.copyWith(
+        settings: completedSettings,
+        isLoading: false,
       );
+    } catch (e) {
+      if (kDebugMode) {
+        print('Onboarding: Error completing onboarding: $e');
+      }
+      state = state.copyWith(isLoading: false);
     }
-    
-    // Ayarları kaydet
-    final completedSettings = UserSettings(
-      dailyTargetMinutes: state.settings.dailyTargetMinutes,
-      daysPerAligner: state.settings.daysPerAligner,
-      currentAlignerNumber: state.settings.currentAlignerNumber,
-      treatmentStartDate: state.settings.treatmentStartDate,
-      morningReminderHour: state.settings.morningReminderHour,
-      morningReminderMinute: state.settings.morningReminderMinute,
-      eveningReminderHour: state.settings.eveningReminderHour,
-      eveningReminderMinute: state.settings.eveningReminderMinute,
-      notificationsEnabled: state.settings.notificationsEnabled,
-      onboardingCompleted: true,
-    );
-    
-    await _localStorage.saveSettings(completedSettings);
-    state = state.copyWith(isLoading: false);
   }
 }

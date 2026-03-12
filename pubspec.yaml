@@ -18,7 +18,7 @@ dependencies:
   # Routing
   go_router: ^13.0.1
   
-  # Local Storage - Hive kullanıyoruz (Isar yerine, daha stabil)
+  # Local Storage
   hive: ^2.2.3
   hive_flutter: ^1.1.0
   
@@ -28,6 +28,14 @@ dependencies:
   
   # Charts
   fl_chart: ^0.66.0
+  
+  # Typography & Icons
+  google_fonts: ^6.1.0
+  phosphor_flutter: ^2.0.1
+  
+  # Animations
+  flutter_animate: ^4.3.0
+  shimmer: ^3.0.0
   
   # Utils
   intl: ^0.19.0
@@ -43,3 +51,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  
+  assets:
+    - assets/fonts/
